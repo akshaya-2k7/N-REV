@@ -8,7 +8,7 @@ import { generateSuggestions } from "../lib/suggestion-engine";
 import type { FoodRow } from "@workspace/db";
 import type { PlannerFood } from "../lib/meal-planner";
 import { toDateString, todayStr } from "../lib/date-utils";
-import { lookupFoodByName, normalizeFoodName } from "../lib/food-lookup";
+import { getAllFoodsForRecommendations, lookupFoodByName, normalizeFoodName } from "../lib/food-lookup";
 
 const router: IRouter = Router();
 
@@ -27,7 +27,7 @@ async function loadDayLogs(profileId: number, date: string) {
     return { log, food };
   });
 
-  const foods = await db.select().from(foodsTable);
+  const foods = await getAllFoodsForRecommendations();
   return { items: await Promise.all(items), foods };
 }
 
@@ -48,7 +48,7 @@ router.get("/profiles/:profileId/daily-summary", async (req, res): Promise<void>
   const date = toDateString(query.data.date) ?? todayStr();
   const { items } = await loadDayLogs(profile.id, date);
 
-  const foodsForCalc = await db.select().from(foodsTable);
+  const foodsForCalc = await getAllFoodsForRecommendations();
   const priorities = getPrioritiesWithFoodSources(profile, foodsForCalc);
   // Use default targets if no priorities or all are "low"
   const targets = (priorities.length > 0 && priorities.some((p) => p.priority !== "low"))
@@ -136,7 +136,7 @@ router.get("/profiles/:profileId/dashboard", async (req, res): Promise<void> => 
     return;
   }
 
-  const foods = await db.select().from(foodsTable);
+  const foods = await getAllFoodsForRecommendations();
   const priorities = getPrioritiesWithFoodSources(profile, foods);
   const targets = targetsMap(priorities);
   const activeNutrients = priorities.filter((p) => p.priority !== "low");

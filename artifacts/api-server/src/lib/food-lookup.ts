@@ -2,6 +2,10 @@ import { db, foodsTable } from "@workspace/db";
 import { eq, and, sql } from "drizzle-orm";
 import type { FoodRow } from "@workspace/db";
 
+const FOOD_CACHE_TTL_MS = 5 * 60 * 1000;
+let foodCache: { rows: FoodRow[]; expiresAt: number } | null = null;
+let foodCacheLoad: Promise<FoodRow[]> | null = null;
+
 /**
  * Normalize a food name for matching.
  * Mirrors the Python norm_name behavior used in the dataset pipeline.
@@ -44,10 +48,27 @@ export async function lookupFoodByName(name: string): Promise<FoodRow | null> {
 }
 
 export async function getAllFoodsForRecommendations(): Promise<FoodRow[]> {
-  const all = await db.select().from(foodsTable);
-  // Sort so primary foods come first, then extended
-  return all.sort((a, b) => {
-    if (a.tier === b.tier) return 0;
-    return a.tier === "primary" ? -1 : 1;
-  });
+  if (foodCache && foodCache.expiresAt > Date.now()) {
+    return foodCache.rows;
+  }
+
+  // Deduplicate concurrent cold-cache requests from the dashboard's parallel queries.
+  if (!foodCacheLoad) {
+    foodCacheLoad = db
+      .select()
+      .from(foodsTable)
+      .then((all) => {
+        const rows = all.sort((a, b) => {
+          if (a.tier === b.tier) return 0;
+          return a.tier === "primary" ? -1 : 1;
+        });
+        foodCache = { rows, expiresAt: Date.now() + FOOD_CACHE_TTL_MS };
+        return rows;
+      })
+      .finally(() => {
+        foodCacheLoad = null;
+      });
+  }
+
+  return foodCacheLoad;
 }
