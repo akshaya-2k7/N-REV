@@ -253,4 +253,15 @@ router.get("/admin/dataset/export", async (req, res): Promise<void> => {
   }
 });
 
+// POST /admin/clear-foods — Clear all foods (triggers re-seed on next restart)
+router.post("/admin/clear-foods", async (req, res): Promise<void> => {
+  try {
+    // Delete all foods
+    const deleted = await db.delete(foodsTable);
+    res.json({ message: "All foods cleared. They will be re-seeded on next server restart." });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to clear foods" });
+  }
+});
+
 export default router;

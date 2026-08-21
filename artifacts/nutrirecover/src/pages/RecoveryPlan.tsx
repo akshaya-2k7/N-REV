@@ -390,8 +390,14 @@ export function RecoveryPlanPage() {
   }, [profileId, setLocation]);
 
     const queryClient = useQueryClient();
-  const { data: targets, isLoading: targetsLoading, isError: targetsError } = useGetNutrientTargets(profileId as number, { query: { enabled: !!profileId, queryKey: getGetNutrientTargetsQueryKey(profileId as number) } });
-  const { data: plan, isLoading: planLoading, isError: planError } = useGetRecoveryPlan(profileId as number, { query: { enabled: !!profileId, queryKey: getGetRecoveryPlanQueryKey(profileId as number) } });
+  const recoveryQueryOptions = {
+    enabled: !!profileId,
+    retry: false,
+    staleTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  } as const;
+  const { data: targets, isLoading: targetsLoading, isError: targetsError } = useGetNutrientTargets(profileId as number, { query: { ...recoveryQueryOptions, queryKey: getGetNutrientTargetsQueryKey(profileId as number) } });
+  const { data: plan, isLoading: planLoading, isError: planError } = useGetRecoveryPlan(profileId as number, { query: { ...recoveryQueryOptions, queryKey: getGetRecoveryPlanQueryKey(profileId as number) } });
 
   const personalizedRecommendations = useMemo(() => {
     const recs: Recommendation[] = [];

@@ -368,6 +368,12 @@ const OVERALL_DEADLINE_MS = 15000;
 // otherwise never return (stalled edge/TCP). A value below the function timeout
 // would wrongly abort legitimate (slow) cold-start successes.
 const PER_ATTEMPT_TIMEOUT_MS = 11000;
+// Recovery-plan generation performs a cold food-catalog load and can
+// legitimately take 20-30 seconds on a local/remote Postgres connection.
+// Give only that endpoint a larger budget; ordinary API calls retain the
+// tighter limits above so genuine failures still surface quickly.
+const RECOVERY_PLAN_DEADLINE_MS = 60000;
+const RECOVERY_PLAN_ATTEMPT_TIMEOUT_MS = 45000;
 
 // Marker error for our own per-attempt timeout. Distinguished from a real
 // `AbortError` (user cancellation) so timeouts remain retryable within the
@@ -416,8 +422,10 @@ function sleep(ms: number): Promise<void> {
 async function fetchWithRetry(
   input: RequestInfo | URL,
   init: RequestInit,
+  overallDeadlineMs = OVERALL_DEADLINE_MS,
+  perAttemptTimeoutMs = PER_ATTEMPT_TIMEOUT_MS,
 ): Promise<Response> {
-  const deadline = Date.now() + OVERALL_DEADLINE_MS;
+  const deadline = Date.now() + overallDeadlineMs;
   const parentSignal = init.signal;
   let attempt = 0;
   let lastError: unknown = null;
@@ -434,7 +442,7 @@ async function fetchWithRetry(
     }
     // Per-attempt cap, but never larger than the remaining overall budget.
     const attemptTimeout = Math.min(
-      PER_ATTEMPT_TIMEOUT_MS,
+      perAttemptTimeoutMs,
       Math.max(deadline - Date.now(), 0),
     );
 
@@ -554,6 +562,9 @@ export async function customFetch<T = unknown>(
   }
 
   const requestInfo = { method, url: resolveUrl(input) };
+  const isRecoveryPlanRequest = /\/profiles\/\d+\/recovery-plan(?:\?|$)/.test(
+    requestInfo.url,
+  );
 
   const fetchInit = { ...init, method, headers };
     // Bodyless requests (e.g. GET /profiles/:id/recovery-plan) are retried on
@@ -562,7 +573,14 @@ export async function customFetch<T = unknown>(
   // but still respect a hard timeout so a stalled mutation can't hang either.
   const response = init.body
     ? await fetchWithTimeout(input, fetchInit, PER_ATTEMPT_TIMEOUT_MS)
-    : await fetchWithRetry(input, fetchInit);
+    : await fetchWithRetry(
+        input,
+        fetchInit,
+        isRecoveryPlanRequest ? RECOVERY_PLAN_DEADLINE_MS : OVERALL_DEADLINE_MS,
+        isRecoveryPlanRequest
+          ? RECOVERY_PLAN_ATTEMPT_TIMEOUT_MS
+          : PER_ATTEMPT_TIMEOUT_MS,
+      );
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

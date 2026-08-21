@@ -24,6 +24,8 @@ export const foodsTable = pgTable("foods", {
   dietTags: text("diet_tags").array().notNull().default([]),
   mealTags: text("meal_tags").array().notNull().default([]),
   cuisineTags: text("cuisine_tags").array().notNull().default([]),
+  country: text("country"), // New: Country of origin (e.g., "India", "USA")
+  region: text("region"), // New: Regional variant (e.g., "South India", "North India")
   tier: text("tier").notNull().default("primary"),
   source: text("source"),
 });

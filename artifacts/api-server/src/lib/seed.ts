@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { normalizeFoodName } from "./food-lookup";
+import { populateCountryRegion } from "./populate-country-region";
 
 const projectRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -173,6 +174,9 @@ export async function seedFoodsIfEmpty(): Promise<void> {
       },
       "Seeded foods table from two-tier datasets"
     );
+
+    // Populate country/region data after seeding
+    await populateCountryRegion();
   } catch (error) {
     logger.error({ err: error }, "Failed to seed from datasets, using fallback");
     const { SEED_FOODS } = await import("./food-data");
@@ -205,5 +209,8 @@ export async function seedFoodsIfEmpty(): Promise<void> {
       { count: SEED_FOODS.length },
       "Seeded foods table from fallback data"
     );
+
+    // Populate country/region data after seeding
+    await populateCountryRegion();
   }
 }
